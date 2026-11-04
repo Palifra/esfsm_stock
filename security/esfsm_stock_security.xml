@@ -76,4 +76,22 @@
         <field name="perm_unlink" eval="False"/>
     </record>
 
+    <!-- ================================================================
+         Магацин (stock.group_stock_manager) ЧИТА сите налози (само read):
+         Магацин AI (eskon_stock_agent) и магацинските прегледи треба да
+         покажат на кој налог отишол материјалот (Маја, 2026-11-04,
+         одлука: „нека може да чита“). Write/create/unlink остануваат
+         под FSM user/manager правилата.
+         ================================================================ -->
+    <record id="esfsm_job_rule_stock_manager_read" model="ir.rule">
+        <field name="name">FSM Job: Warehouse manager read-only</field>
+        <field name="model_id" ref="esfsm.model_esfsm_job"/>
+        <field name="groups" eval="[(4, ref('stock.group_stock_manager'))]"/>
+        <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
 </odoo>

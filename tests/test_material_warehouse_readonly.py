@@ -81,9 +81,10 @@ class TestMaterialWarehouseReadonly(TransactionCase):
 
     def test_open_jobs_filter_and_job_search_work_without_job_access(self):
         M = self.env['esfsm.job.material'].with_user(self.warehouse_fsm_user)
-        # домен низ job_id би бил филтриран од правилата за налози → 0 резултати
-        self.assertFalse(M.search([('job_id.stage_id.is_closed', '=', False),
-                                   ('product_id', '=', self.product.id)]))
+        # од 2026-11-04 магационерот чита налози → доменот низ job_id веќе работи;
+        # stored копиите остануваат за магационери без FSM група (без ACL за налози)
+        self.assertEqual(M.search([('job_id.stage_id.is_closed', '=', False),
+                                   ('product_id', '=', self.product.id)]), self.material)
         # stored копиите на ставката се пребаруваат директно
         self.assertEqual(M.search([('job_is_closed', '=', False),
                                    ('product_id', '=', self.product.id)]), self.material)
@@ -95,10 +96,20 @@ class TestMaterialWarehouseReadonly(TransactionCase):
         self.assertFalse(M.search([('job_is_closed', '=', False),
                                    ('product_id', '=', self.product.id)]))
 
-    def test_warehouse_fsm_user_cannot_see_the_job_itself(self):
-        jobs = self.env['esfsm.job'].with_user(self.warehouse_fsm_user).search(
-            [('id', '=', self.job.id)])
-        self.assertFalse(jobs, 'магационерот не добива пристап до налозите, само до материјалите')
+    def test_warehouse_fsm_user_reads_the_job_but_cannot_write(self):
+        """2026-11-04 („нека може да чита“): магационерот ги ЧИТА сите налози (Магацин AI покажува
+        на кој налог отишол материјалот), но не може да ги менува."""
+        Job = self.env['esfsm.job'].with_user(self.warehouse_fsm_user)
+        jobs = Job.search([('id', '=', self.job.id)])
+        self.assertEqual(jobs, self.job, 'магационерот (stock manager + FSM user) чита недоделен налог')
+        self.assertEqual(jobs.name, 'RO-JOB-001')
+        with self.assertRaises(AccessError):
+            jobs.write({'name': 'RO-JOB-001-X'})
+        with self.assertRaises(AccessError):
+            jobs.unlink()
+        # чист магационер без FSM група нема ACL за налози → и понатаму ништо
+        with self.assertRaises(AccessError):
+            self.env['esfsm.job'].with_user(self.warehouse_only_user).search([('id', '=', self.job.id)])
 
     def test_warehouse_user_cannot_write_create_or_unlink(self):
         material = self.material.with_user(self.warehouse_fsm_user)
