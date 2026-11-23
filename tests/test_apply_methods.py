@@ -18,7 +18,7 @@ quant deltas), not just scalar writes.
 
 from odoo.tests import TransactionCase, tagged
 from odoo.tools import float_compare
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 
 @tagged('post_install', '-at_install', 'esfsm_stock')
@@ -77,15 +77,22 @@ class TestApplyMethods(TransactionCase):
         quants = self.env['stock.quant'].search(domain)
         return sum(quants.mapped('quantity'))
 
+    def _technician(self):
+        """Налог без техничар не смее да издава Реверс (18.0.1.12.0) — секој
+        тест-налог што издава материјал добива одговорен техничар со своја
+        локација (eskon_reverse ја креира автоматски)."""
+        emp = self.env['hr.employee'].create({'name': 'Тест техничар'})
+        return {'employee_ids': [(6, 0, emp.ids)], 'material_responsible_id': emp.id}
+
     def _new_job(self):
-        # No team / employee / vehicle → _get_source_location falls back to the
-        # warehouse stock location, where we place / receive physical stock.
-        return self.env['esfsm.job'].create({
+        # Assigned technician → _get_source_location is the technician's own
+        # location (a Реверс to the warehouse itself is refused).
+        return self.env['esfsm.job'].create(dict(self._technician(), **{
             'name': '/',
             'partner_id': self.partner.id,
             'company_id': self.company.id,
             'scheduled_date_start': '2025-01-15 10:00:00',
-        })
+        }))
 
     def _material(self, job, product, planned, lot=False):
         return self.env['esfsm.job.material'].create({
@@ -100,6 +107,24 @@ class TestApplyMethods(TransactionCase):
     # ------------------------------------------------------------------
     # 1. apply_take creates a real validated picking + syncs allocations
     # ------------------------------------------------------------------
+    def test_apply_take_without_technician_is_refused(self):
+        """RN/2026/00250: налог без техничар → Реверс магацин → магацин со
+        примател „Непознат“. Сега: јасна грешка, без документ, без движење."""
+        product = self._new_product('ZZ_TAM_PROD_NOTECH')
+        lot = self._new_lot(product, 'ZZ_TAM_LOT_NOTECH')
+        self._stock(product, self.stock_loc, 12, lot=lot)
+        job = self.env['esfsm.job'].create({
+            'name': '/', 'partner_id': self.partner.id, 'company_id': self.company.id,
+        })
+        material = self._material(job, product, planned=10, lot=lot)
+        pickings_before = self.env['stock.picking'].search_count([('esfsm_job_id', '=', job.id)])
+        with self.assertRaisesRegex(UserError, 'нема доделен одговорен'):
+            material.apply_take(10, lot=lot)
+        self.assertEqual(
+            self.env['stock.picking'].search_count([('esfsm_job_id', '=', job.id)]),
+            pickings_before, 'no Реверс document may be created')
+        self.assertEqual(self._qty_at(product, self.stock_loc, lot), 12.0)
+
     def test_apply_take_creates_picking_and_syncs(self):
         product = self._new_product('ZZ_TAM_PROD_TAKE')
         lot = self._new_lot(product, 'ZZ_TAM_LOT_TAKE')
@@ -141,7 +166,9 @@ class TestApplyMethods(TransactionCase):
             'take move must carry qty 10')
         self.assertEqual(picking.location_id, self.stock_loc,
                          'take must source from the warehouse stock location')
-        dest_loc = picking.location_dest_id
+        # The line destination is the technician's own location (the picking
+        # header may show its parent, e.g. „Вработени“).
+        dest_loc = picking.move_line_ids.location_dest_id
         # Net warehouse quant: when source != dest (real vehicle) it drops by 10;
         # in the vehicle-less fixture source == dest so the net is unchanged. The
         # done-move assertion above already proves the physical movement.

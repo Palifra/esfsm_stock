@@ -85,6 +85,26 @@ class StockPickingService(models.AbstractModel):
                     p=material.product_id.display_name,
                     loc=material.source_location_id.display_name))
 
+    @api.model
+    def _check_reverse_has_recipient(self, job, source_location, dest_location):
+        """Refuse a Реверс that would not leave the warehouse.
+
+        ``job._get_source_location()`` falls back to the warehouse stock when
+        the job has no material responsible, technician, team or vehicle.
+        Issuing then produced a Реверс warehouse → warehouse with recipient
+        „Непознат“: the material left physically but stayed on the shelf in
+        Odoo (ESGM/REV/2026/00733 — 2.000 m NYM-J for RN/2026/00250, the
+        technicians were assigned 22 minutes later). Fail early with a clear
+        message instead; eskon_reverse also refuses it at validation.
+        """
+        if dest_location and dest_location == source_location:
+            raise UserError(_(
+                'Налогот %(job)s нема доделен одговорен за материјал, техничар, '
+                'тим или возило, па материјалот нема на кого да се издаде — би '
+                'останал во „%(location)s“. Прво доделете одговорен техничар '
+                'на налогот, па издадете го материјалот.',
+                job=job.display_name, location=source_location.complete_name))
+
     def _get_technician_name(self, job):
         """
         Get technician name with fallback logic.
@@ -400,6 +420,7 @@ class StockPickingService(models.AbstractModel):
         picking_type = self.env['stock.picking.type']._eskon_reverse_type(
             'reverse', warehouse, job.company_id,
         )
+        self._check_reverse_has_recipient(job, source_location, dest_location)
 
         # I-1: гејт ПРЕД било каков документ/движење — овој метод е левакот
         # низ кој минуваат сите Реверс влезови (wizard confirm, еднолиниска

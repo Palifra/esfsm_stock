@@ -81,14 +81,21 @@ class TestCreatePickingFinalizer(TransactionCase):
             'location_id': self.stock_loc.location_id.id or self.stock_loc.id,
         })
 
+    def _technician(self):
+        """Налог без техничар не смее да издава Реверс (18.0.1.12.0) — секој
+        тест-налог што издава материјал добива одговорен техничар со своја
+        локација (eskon_reverse ја креира автоматски)."""
+        emp = self.env['hr.employee'].create({'name': 'Тест техничар'})
+        return {'employee_ids': [(6, 0, emp.ids)], 'material_responsible_id': emp.id}
+
     def _new_job(self):
         """Minimal esfsm.job. company_id + partner_id are the only requireds
         relevant to the picking service; name defaults via sequence ('/')."""
-        return self.env['esfsm.job'].create({
+        return self.env['esfsm.job'].create(dict(self._technician(), **{
             'name': '/',
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-        })
+        }))
 
     def _wizard_line(self, job, material_line, product, qty, available, lot=False):
         """A real esfsm.take.material.wizard.line so create_reverse_picking's

@@ -311,6 +311,9 @@ class TestAddMaterialWizard(TestEsfsmStock):
         and seed the same location.
         """
         super().setUp()
+        # Налог без техничар не смее да издава Реверс (18.0.1.12.0)
+        self.job.write({'employee_ids': [(6, 0, [self.employee.id])],
+                        'material_responsible_id': self.employee.id})
         # Mirror the wizard's own resolution (sequence_code 'REV', matched to
         # the company's warehouse via eskon_reverse's resolver) so we seed the
         # exact location the availability guard checks.
@@ -648,6 +651,9 @@ class TestTakeMaterialWizard(TestEsfsmStock):
     def setUp(self):
         """Set up test material for take"""
         super().setUp()
+        # Налог без техничар не смее да издава Реверс (18.0.1.12.0)
+        self.job.write({'employee_ids': [(6, 0, [self.employee.id])],
+                        'material_responsible_id': self.employee.id})
         self.material = self._create_material(
             planned_qty=10.0,
             taken_qty=0.0,

@@ -64,6 +64,8 @@ class EsfsmAddMaterialWizard(models.TransientModel):
         # Get source from picking type defaults, destination from job
         source_location = picking_type.default_location_src_id or self.env.ref('stock.stock_location_stock')
         dest_location = job._get_source_location()
+        self.env['esfsm.stock.picking.service']._check_reverse_has_recipient(
+            job, source_location, dest_location)
 
         # Read feature flag once per wizard action
         per_lot = self.env['esfsm.job.material']._is_per_lot_enabled()

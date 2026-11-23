@@ -65,12 +65,19 @@ class TestTakeDoubleCount(TransactionCase):
         self.env['stock.quant']._update_available_quantity(
             product, location, qty, lot_id=lot)
 
+    def _technician(self):
+        """Налог без техничар не смее да издава Реверс (18.0.1.12.0) — секој
+        тест-налог што издава материјал добива одговорен техничар со своја
+        локација (eskon_reverse ја креира автоматски)."""
+        emp = self.env['hr.employee'].create({'name': 'Тест техничар'})
+        return {'employee_ids': [(6, 0, emp.ids)], 'material_responsible_id': emp.id}
+
     def _new_job(self):
-        return self.env['esfsm.job'].create({
+        return self.env['esfsm.job'].create(dict(self._technician(), **{
             'name': '/',
             'partner_id': self.partner.id,
             'company_id': self.company.id,
-        })
+        }))
 
     def _material(self, job, product, planned, lot=False):
         return self.env['esfsm.job.material'].create({
