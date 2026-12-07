@@ -6,7 +6,10 @@ All notable changes to `esfsm_stock`. Format follows [Keep a Changelog](https://
 
 Preparation for the "Odoo way" rework (phase 0, see
 `docs/plans/2026-12-04-esfsm-stock-odoo-way-design.md` in the parent repo).
-Purely additive: no existing behaviour changes.
+Installing changes nothing. Running `_link_history_moves()` does: for the
+lines it links, `eskon_project_costing`'s report then dates their material
+cost at the first delivery instead of the job end, so the monthly material
+cost of past months shifts while the total stays the same.
 
 ### Added
 - `esfsm.job.material._link_history_moves()` — links old done job moves to a
