@@ -2,6 +2,21 @@
 
 All notable changes to `esfsm_stock`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [18.0.1.13.0] — 2026-12-07
+
+Preparation for the "Odoo way" rework (phase 0, see
+`docs/plans/2026-12-04-esfsm-stock-odoo-way-design.md` in the parent repo).
+Purely additive: no existing behaviour changes.
+
+### Added
+- `esfsm.job.material._link_history_moves()` — links old done job moves to a
+  material line when the job has exactly one line with that product.
+- Backup columns `taken_qty_legacy`, `used_qty_legacy`, `returned_qty_legacy`,
+  `legacy_snapshot_date` and `_snapshot_legacy_quantities()`.
+- Report „Материјали: книга наспроти движења" (`esfsm.material.move.report`,
+  SQL view) comparing the manual figures with the sums of done stock moves,
+  and the list „Движења на налози без линија" (Inventory → Reporting).
+
 ## [18.0.1.8.4] — 2026-04-19
 
 ### Added
