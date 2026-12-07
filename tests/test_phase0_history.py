@@ -97,3 +97,34 @@ class TestLinkHistory(Phase0Common):
         Material = self.env['esfsm.job.material']
         Material._link_history_moves()
         self.assertEqual(Material._link_history_moves()['linked'], 0)
+
+
+@tagged('post_install', '-at_install', 'esfsm_stock', 'esfsm_phase0')
+class TestLegacySnapshot(Phase0Common):
+
+    def test_snapshot_copies_manual_quantities(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_SNAP'))
+        material.apply_take(8)
+        material.apply_consume(5)
+        material.apply_return(1)
+        before = material.write_date
+
+        self.env['esfsm.job.material']._snapshot_legacy_quantities()
+
+        self.assertEqual(
+            (material.taken_qty_legacy, material.used_qty_legacy, material.returned_qty_legacy),
+            (8.0, 5.0, 1.0))
+        self.assertTrue(material.legacy_snapshot_date)
+        self.assertEqual(material.write_date, before, 'a snapshot is not a user edit')
+
+    def test_snapshot_does_not_follow_later_changes(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_SNAP2'))
+        material.apply_take(8)
+        self.env['esfsm.job.material']._snapshot_legacy_quantities()
+
+        material.apply_take(2)
+
+        self.assertEqual(material.taken_qty, 10.0)
+        self.assertEqual(material.taken_qty_legacy, 8.0)

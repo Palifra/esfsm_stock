@@ -93,6 +93,20 @@ class EsfsmJobMaterial(models.Model):
         help='Неискористена количина вратена назад'
     )
 
+    # Odoo-way rework: the manually kept figures, frozen before a quantity is
+    # switched to "computed from stock moves" (rollback without a DB restore).
+    taken_qty_legacy = fields.Float(
+        string='Земено (рачно, снимка)', digits='Product Unit of Measure',
+        readonly=True, copy=False)
+    used_qty_legacy = fields.Float(
+        string='Потрошено (рачно, снимка)', digits='Product Unit of Measure',
+        readonly=True, copy=False)
+    returned_qty_legacy = fields.Float(
+        string='Вратено (рачно, снимка)', digits='Product Unit of Measure',
+        readonly=True, copy=False)
+    legacy_snapshot_date = fields.Datetime(
+        string='Снимка на рачните количини', readonly=True, copy=False)
+
     # Computed field for returns
     available_to_return_qty = fields.Float(
         string='Достапно за враќање',
@@ -768,6 +782,31 @@ class EsfsmJobMaterial(models.Model):
         _logger.info('ESFSM history link: %s moves linked, %s remain unlinked',
                      linked, remaining)
         return {'linked': linked, 'remaining': remaining}
+
+    @api.model
+    def _snapshot_legacy_quantities(self):
+        """Copy the manual taken/used/returned figures of EVERY line into the
+        ``*_legacy`` columns. Run right before a phase switches a quantity to
+        "from moves". Raw SQL: ``write_date`` must not change (see
+        ``_link_history_moves``). Each run overwrites the previous snapshot.
+
+        Returns:
+            int: number of lines snapshotted.
+        """
+        self.flush_model()
+        self.env.cr.execute("""
+            UPDATE esfsm_job_material
+               SET taken_qty_legacy = taken_qty,
+                   used_qty_legacy = used_qty,
+                   returned_qty_legacy = returned_qty,
+                   legacy_snapshot_date = now() AT TIME ZONE 'UTC'
+        """)
+        count = self.env.cr.rowcount
+        self.invalidate_model([
+            'taken_qty_legacy', 'used_qty_legacy', 'returned_qty_legacy',
+            'legacy_snapshot_date'])
+        _logger.info('ESFSM legacy quantity snapshot: %s lines', count)
+        return count
 
     # ──────────────────────────────────────────────
     # Drift detection (cron)
