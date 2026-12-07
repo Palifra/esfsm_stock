@@ -71,6 +71,7 @@ Technical Details
         # Views
         'views/esfsm_job_views.xml',
         'views/esfsm_job_material_views.xml',
+        'views/esfsm_material_move_report_views.xml',
         'views/esfsm_job_material_lot_views.xml',
         'views/esfsm_team_views.xml',
         'views/fleet_vehicle_views.xml',

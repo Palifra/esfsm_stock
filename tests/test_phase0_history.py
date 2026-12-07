@@ -227,3 +227,11 @@ class TestMoveReport(Phase0Common):
         row = self._row(material)
         self.assertEqual(row.returned_moves, 2.0)
         self.assertEqual(row.state, 'match')
+
+    def test_menu_actions_load(self):
+        report = self.env.ref('esfsm_stock.esfsm_material_move_report_action')
+        self.assertEqual(report.res_model, 'esfsm.material.move.report')
+        self.env['esfsm.material.move.report'].get_view(view_type='list')
+        self.env['esfsm.material.move.report'].get_view(view_type='search')
+        unlinked = self.env.ref('esfsm_stock.esfsm_unlinked_job_moves_action')
+        self.assertEqual(unlinked.res_model, 'stock.move')
