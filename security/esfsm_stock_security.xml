@@ -94,4 +94,12 @@
         <field name="perm_unlink" eval="False"/>
     </record>
 
+    <!-- Извештај книга наспроти движења (фаза 0): multi-company правило без
+         групи (= глобално); кој може да чита одредуваат ACL редовите. -->
+    <record id="esfsm_material_move_report_rule_company" model="ir.rule">
+        <field name="name">FSM Material Move Report: multi-company</field>
+        <field name="model_id" ref="model_esfsm_material_move_report"/>
+        <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+
 </odoo>

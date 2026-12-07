@@ -7,6 +7,7 @@
 вистинските редови во eskon_test.
 """
 
+from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -286,6 +287,39 @@ class TestMoveReport(Phase0Common):
         row = self._row(material)
         self.assertEqual(row.returned_moves, 2.0)
         self.assertEqual(row.other_move_count, 0)
+
+    def _user(self, login, groups):
+        return self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': login, 'login': login,
+            'company_id': self.company.id,
+            'company_ids': [(6, 0, self.company.ids)],
+            'groups_id': [(6, 0, [self.env.ref(g).id for g in groups])],
+        })
+
+    def test_stock_manager_reads_plain_user_does_not(self):
+        material = self._material(self._job(), self._product('ZZ_P0_ACL'))
+        row = self._row(material)
+        manager = self._user('zz_p0_stock_mgr',
+                             ['base.group_user', 'stock.group_stock_manager'])
+        plain = self._user('zz_p0_plain', ['base.group_user'])
+
+        self.assertEqual(row.with_user(manager).state, 'match')
+        with self.assertRaises(AccessError):
+            row.with_user(plain).read(['state'])
+
+    def test_other_company_rows_are_hidden(self):
+        material = self._material(self._job(), self._product('ZZ_P0_MC'))
+        other_company = self.env['res.company'].create({'name': 'ZZ_P0 друга фирма'})
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE esfsm_job_material SET company_id = %s WHERE id = %s",
+            [other_company.id, material.id])
+        self._row(material)
+        manager = self._user('zz_p0_stock_mgr_mc',
+                             ['base.group_user', 'stock.group_stock_manager'])
+
+        Report = self.env['esfsm.material.move.report'].with_user(manager)
+        self.assertFalse(Report.search([('id', '=', material.id)]))
 
     def test_menu_actions_load(self):
         report = self.env.ref('esfsm_stock.esfsm_material_move_report_action')
