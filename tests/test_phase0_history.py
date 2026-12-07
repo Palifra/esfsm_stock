@@ -137,3 +137,93 @@ class TestLegacySnapshot(Phase0Common):
 
         self.assertEqual(material.taken_qty, 10.0)
         self.assertEqual(material.taken_qty_legacy, 8.0)
+
+
+@tagged('post_install', '-at_install', 'esfsm_stock', 'esfsm_phase0')
+class TestMoveReport(Phase0Common):
+
+    def _row(self, material):
+        """The report is a SQL view: flush pending ORM writes before reading."""
+        self.env.flush_all()
+        Report = self.env['esfsm.material.move.report']
+        Report.invalidate_model()
+        return Report.browse(material.id)
+
+    def test_full_cycle_matches(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_CYCLE'))
+        material.apply_take(10)
+        material.apply_consume(6)
+        material.apply_return(3)
+
+        row = self._row(material)
+
+        self.assertEqual((row.taken_moves, row.used_moves, row.returned_moves),
+                         (10.0, 6.0, 3.0))
+        self.assertEqual((row.taken_diff, row.used_diff, row.returned_diff),
+                         (0.0, 0.0, 0.0))
+        self.assertEqual(row.state, 'match')
+        self.assertEqual(row.move_count, 3)
+
+    def test_manual_figure_without_move_is_a_difference(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_DIFF'))
+        material.apply_take(10)
+        material.with_context(skip_auto_picking=True, skip_qty_log=True).taken_qty = 12
+
+        row = self._row(material)
+
+        self.assertEqual(row.taken_moves, 10.0)
+        self.assertEqual(row.taken_diff, 2.0)
+        self.assertEqual(row.state, 'diff')
+
+    def test_unlinked_history_shows_as_no_moves(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_NOMOVE'))
+        move = material.apply_take(5).move_ids
+        self._unlink_moves(move)
+
+        self.assertEqual(self._row(material).state, 'no_moves')
+
+        self.env['esfsm.job.material']._link_history_moves()
+        self.assertEqual(self._row(material).state, 'match')
+
+    def test_untouched_line_matches(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_ZERO'))
+        row = self._row(material)
+        self.assertEqual(row.state, 'match')
+        self.assertEqual(row.move_count, 0)
+
+    def test_warehouse_to_warehouse_reverse_counts_as_taken(self):
+        """Old Реверс of a job without a technician: stock → stock, type REV."""
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_SELF'))
+        move = material.apply_take(7).move_ids
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET location_dest_id = location_id WHERE id = %s",
+            [move.id])
+
+        row = self._row(material)
+        self.assertEqual(row.taken_moves, 7.0)
+        self.assertEqual(row.other_move_count, 0)
+
+    def test_old_internal_return_counts_as_returned(self):
+        """Before M-INT-3 returns were typed as plain internal transfers; the
+        origin "<job> - Повратница - <technician>" identifies them."""
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_OLDRET'))
+        material.apply_take(7)
+        picking = material.apply_return(2)
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET location_id = location_dest_id WHERE picking_id = %s",
+            [picking.id])
+        self.env.cr.execute(
+            "UPDATE stock_picking SET picking_type_id = %s WHERE id = %s",
+            [self.warehouse.int_type_id.id, picking.id])
+
+        row = self._row(material)
+        self.assertEqual(row.returned_moves, 2.0)
+        self.assertEqual(row.state, 'match')

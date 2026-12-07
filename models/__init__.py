@@ -11,3 +11,4 @@ from . import stock_picking
 from . import stock_move
 from . import res_config_settings
 from . import lot_allocation_migration
+from . import esfsm_material_move_report
