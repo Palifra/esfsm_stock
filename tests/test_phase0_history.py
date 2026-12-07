@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+# Part of ESFSM Stock. See LICENSE file for full copyright and licensing details.
+
+"""Фаза 0 — поврзување историја, резервни колони, извештај книга/движења.
+
+Секој тест гради свој налог и производ со имиња ZZ_P0_*, за да не зависи од
+вистинските редови во eskon_test.
+"""
+
+from odoo.tests import TransactionCase, tagged
+
+
+class Phase0Common(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.warehouse = cls.env['stock.warehouse'].search(
+            [('company_id', '=', cls.company.id)], limit=1)
+        cls.stock_loc = cls.warehouse.lot_stock_id
+        cls.partner = cls.env['res.partner'].create({'name': 'ZZ_P0_PARTNER'})
+
+    def _product(self, name):
+        product = self.env['product.product'].create({
+            'name': name, 'type': 'consu', 'is_storable': True,
+            'tracking': 'none', 'standard_price': 50.0,
+        })
+        self.env['stock.quant']._update_available_quantity(product, self.stock_loc, 100)
+        return product
+
+    def _job(self):
+        emp = self.env['hr.employee'].create({'name': 'ZZ_P0 техничар'})
+        return self.env['esfsm.job'].create({
+            'name': '/', 'partner_id': self.partner.id, 'company_id': self.company.id,
+            'scheduled_date_start': '2026-01-15 10:00:00',
+            'employee_ids': [(6, 0, emp.ids)], 'material_responsible_id': emp.id,
+        })
+
+    def _material(self, job, product, planned=10):
+        return self.env['esfsm.job.material'].create({
+            'job_id': job.id, 'product_id': product.id,
+            'product_uom_id': product.uom_id.id, 'planned_qty': planned,
+            'price_unit': product.standard_price,
+        })
+
+    def _unlink_moves(self, moves):
+        """Simulate history: moves from before June 2026 carry no line link."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET esfsm_material_line_id = NULL WHERE id IN %s",
+            [tuple(moves.ids)])
+        moves.invalidate_recordset(['esfsm_material_line_id'])
+
+
+@tagged('post_install', '-at_install', 'esfsm_stock', 'esfsm_phase0')
+class TestLinkHistory(Phase0Common):
+
+    def test_unambiguous_move_is_linked(self):
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_LINK'))
+        move = material.apply_take(4).move_ids
+        self._unlink_moves(move)
+        self.assertFalse(move.esfsm_material_line_id)
+
+        result = self.env['esfsm.job.material']._link_history_moves()
+
+        self.assertEqual(move.esfsm_material_line_id, material)
+        self.assertGreaterEqual(result['linked'], 1)
+
+    def test_two_lines_same_product_stay_unlinked(self):
+        job = self._job()
+        product = self._product('ZZ_P0_AMBIG')
+        first = self._material(job, product)
+        self._material(job, product)
+        move = first.apply_take(4).move_ids
+        self._unlink_moves(move)
+
+        self.env['esfsm.job.material']._link_history_moves()
+
+        self.assertFalse(move.esfsm_material_line_id,
+                         'two candidate lines: the link must not be guessed')
+
+    def test_existing_link_is_kept(self):
+        job = self._job()
+        product = self._product('ZZ_P0_KEEP')
+        first = self._material(job, product)
+        second = self._material(job, product)
+        move = second.apply_take(3).move_ids
+
+        self.env['esfsm.job.material']._link_history_moves()
+
+        self.assertEqual(move.esfsm_material_line_id, second)
+        self.assertFalse(first.taken_qty)
+
+    def test_second_run_links_nothing(self):
+        Material = self.env['esfsm.job.material']
+        Material._link_history_moves()
+        self.assertEqual(Material._link_history_moves()['linked'], 0)

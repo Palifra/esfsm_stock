@@ -723,6 +723,53 @@ class EsfsmJobMaterial(models.Model):
         return picking
 
     # ──────────────────────────────────────────────
+    # Odoo-way rework, phase 0: history
+    # ──────────────────────────────────────────────
+
+    @api.model
+    def _link_history_moves(self):
+        """Link done job moves that carry no material line, when the line is
+        unambiguous: exactly one line of that job has the move's product.
+
+        Moves created before 18.0.1.8 have no ``esfsm_material_line_id``. Raw SQL
+        on purpose: the link is bookkeeping, so ``write_date`` of the moves
+        must not change. Safe to run repeatedly.
+
+        Returns:
+            dict: ``linked`` (moves linked by this run) and ``remaining`` (done
+            job moves still without a line).
+        """
+        self.env.flush_all()
+        self.env.cr.execute("""
+            WITH candidate AS (
+                SELECT m.id AS move_id, min(l.id) AS line_id
+                  FROM stock_move m
+                  JOIN stock_picking p ON p.id = m.picking_id
+                  JOIN esfsm_job_material l
+                    ON l.job_id = p.esfsm_job_id AND l.product_id = m.product_id
+                 WHERE m.state = 'done'
+                   AND m.esfsm_material_line_id IS NULL
+                 GROUP BY m.id
+                HAVING count(*) = 1
+            )
+            UPDATE stock_move m
+               SET esfsm_material_line_id = candidate.line_id
+              FROM candidate
+             WHERE m.id = candidate.move_id
+         RETURNING m.id
+        """)
+        linked = len(self.env.cr.fetchall())
+        self.env['stock.move'].invalidate_model(['esfsm_material_line_id'])
+        remaining = self.env['stock.move'].search_count([
+            ('state', '=', 'done'),
+            ('picking_id.esfsm_job_id', '!=', False),
+            ('esfsm_material_line_id', '=', False),
+        ])
+        _logger.info('ESFSM history link: %s moves linked, %s remain unlinked',
+                     linked, remaining)
+        return {'linked': linked, 'remaining': remaining}
+
+    # ──────────────────────────────────────────────
     # Drift detection (cron)
     # ──────────────────────────────────────────────
 
