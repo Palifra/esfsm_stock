@@ -108,9 +108,18 @@ class TestLegacySnapshot(Phase0Common):
         material.apply_take(8)
         material.apply_consume(5)
         material.apply_return(1)
+        # The whole test is one transaction: now() never moves, so an ORM
+        # write would leave the same write_date. Age it first.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE esfsm_job_material SET write_date = '2020-01-01 00:00:00' WHERE id = %s",
+            [material.id])
+        material.invalidate_recordset(['write_date'])
         before = material.write_date
+        self.assertEqual(str(before), '2020-01-01 00:00:00')
 
         self.env['esfsm.job.material']._snapshot_legacy_quantities()
+        material.invalidate_recordset(['write_date'])
 
         self.assertEqual(
             (material.taken_qty_legacy, material.used_qty_legacy, material.returned_qty_legacy),
