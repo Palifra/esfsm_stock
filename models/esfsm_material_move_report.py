@@ -7,6 +7,7 @@ from odoo import fields, models, tools
 # figures next to the sums of the done stock moves linked to the line.
 #
 # Direction of a move ("in warehouse" = under a warehouse's lot_stock_id):
+#   UoM differs from the line's UoM     other     (quantity not comparable)
 #   → customer                          used
 #   customer →                          unused (lowers used)
 #   warehouse → outside                 taken
@@ -28,6 +29,7 @@ mv AS (
     SELECT m.esfsm_material_line_id AS line_id,
            m.quantity AS qty,
            CASE
+               WHEN m.product_uom <> jl.product_uom_id THEN 'other'
                WHEN ld.usage = 'customer' THEN 'used'
                WHEN ls.usage = 'customer' THEN 'unused'
                WHEN ls.in_wh AND NOT ld.in_wh THEN 'taken'
@@ -39,6 +41,7 @@ mv AS (
                ELSE 'other'
            END AS direction
       FROM stock_move m
+      JOIN esfsm_job_material jl ON jl.id = m.esfsm_material_line_id
       JOIN stock_picking p ON p.id = m.picking_id
       JOIN stock_picking_type pt ON pt.id = p.picking_type_id
       JOIN loc ls ON ls.id = m.location_id

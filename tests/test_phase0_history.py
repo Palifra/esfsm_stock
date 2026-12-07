@@ -288,6 +288,25 @@ class TestMoveReport(Phase0Common):
         self.assertEqual(row.returned_moves, 2.0)
         self.assertEqual(row.other_move_count, 0)
 
+    def test_move_in_other_uom_is_other(self):
+        """m.quantity is in the move's UoM: a move whose UoM differs from the
+        line's cannot be summed with it."""
+        job = self._job()
+        product = self._product('ZZ_P0_UOM')
+        material = self._material(job, product)
+        move = material.apply_take(10).move_ids
+        dozen = self.env.ref('uom.product_uom_dozen')
+        self.assertEqual(dozen.category_id, product.uom_id.category_id)
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET product_uom = %s WHERE id = %s",
+            [dozen.id, move.id])
+
+        row = self._row(material)
+        self.assertEqual(row.taken_moves, 0.0)
+        self.assertEqual(row.other_move_count, 1)
+        self.assertEqual(row.state, 'diff')
+
     def _user(self, login, groups):
         return self.env['res.users'].with_context(no_reset_password=True).create({
             'name': login, 'login': login,
