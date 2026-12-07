@@ -104,15 +104,24 @@ class EsfsmMaterialMoveReport(models.Model):
     product_uom_id = fields.Many2one('uom.uom', string='ЕМ', readonly=True)
     company_id = fields.Many2one('res.company', string='Фирма', readonly=True)
     job_is_closed = fields.Boolean(string='Налогот е затворен', readonly=True)
-    taken_qty = fields.Float(string='Земено (рачно)', readonly=True)
-    used_qty = fields.Float(string='Потрошено (рачно)', readonly=True)
-    returned_qty = fields.Float(string='Вратено (рачно)', readonly=True)
-    taken_moves = fields.Float(string='Земено (движења)', readonly=True)
-    used_moves = fields.Float(string='Потрошено (движења)', readonly=True)
-    returned_moves = fields.Float(string='Вратено (движења)', readonly=True)
-    taken_diff = fields.Float(string='Разлика земено', readonly=True)
-    used_diff = fields.Float(string='Разлика потрошено', readonly=True)
-    returned_diff = fields.Float(string='Разлика вратено', readonly=True)
+    taken_qty = fields.Float(
+        string='Земено (рачно)', digits='Product Unit of Measure', readonly=True)
+    used_qty = fields.Float(
+        string='Потрошено (рачно)', digits='Product Unit of Measure', readonly=True)
+    returned_qty = fields.Float(
+        string='Вратено (рачно)', digits='Product Unit of Measure', readonly=True)
+    taken_moves = fields.Float(
+        string='Земено (движења)', digits='Product Unit of Measure', readonly=True)
+    used_moves = fields.Float(
+        string='Потрошено (движења)', digits='Product Unit of Measure', readonly=True)
+    returned_moves = fields.Float(
+        string='Вратено (движења)', digits='Product Unit of Measure', readonly=True)
+    taken_diff = fields.Float(
+        string='Разлика земено', digits='Product Unit of Measure', readonly=True)
+    used_diff = fields.Float(
+        string='Разлика потрошено', digits='Product Unit of Measure', readonly=True)
+    returned_diff = fields.Float(
+        string='Разлика вратено', digits='Product Unit of Measure', readonly=True)
     move_count = fields.Integer(string='Движења', readonly=True)
     other_move_count = fields.Integer(string='Нераспоредени движења', readonly=True)
     state = fields.Selection([

@@ -307,6 +307,13 @@ class TestMoveReport(Phase0Common):
         self.assertEqual(row.other_move_count, 1)
         self.assertEqual(row.state, 'diff')
 
+    def test_quantities_use_uom_precision(self):
+        Report = self.env['esfsm.material.move.report']
+        for name in ('taken_qty', 'used_qty', 'returned_qty',
+                     'taken_moves', 'used_moves', 'returned_moves',
+                     'taken_diff', 'used_diff', 'returned_diff'):
+            self.assertEqual(Report._fields[name]._digits, 'Product Unit of Measure', name)
+
     def _user(self, login, groups):
         return self.env['res.users'].with_context(no_reset_password=True).create({
             'name': login, 'login': login,
