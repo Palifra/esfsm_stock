@@ -228,6 +228,60 @@ class TestMoveReport(Phase0Common):
         self.assertEqual(row.returned_moves, 2.0)
         self.assertEqual(row.state, 'match')
 
+    def test_move_back_from_customer_lowers_used(self):
+        """customer → anywhere is "unused": it is subtracted from used."""
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_UNUSED'))
+        material.apply_take(10)
+        material.apply_consume(6)
+        back = material.apply_consume(2).move_ids
+        self.env.flush_all()
+        # Postgres evaluates every right-hand side on the old row: a swap.
+        self.env.cr.execute(
+            "UPDATE stock_move SET location_id = location_dest_id,"
+            " location_dest_id = location_id WHERE id = %s", [back.id])
+
+        row = self._row(material)
+        self.assertEqual(row.used_moves, 4.0)
+        self.assertEqual(row.other_move_count, 0)
+        self.assertEqual(row.move_count, 3)
+
+    def test_move_outside_warehouse_is_other(self):
+        """Both ends outside the warehouse and none a customer: reported in
+        other_move_count, never summed."""
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_OTHER'))
+        move = material.apply_take(5).move_ids
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET location_id = location_dest_id WHERE id = %s",
+            [move.id])
+
+        row = self._row(material)
+        self.assertEqual((row.taken_moves, row.used_moves, row.returned_moves),
+                         (0.0, 0.0, 0.0))
+        self.assertEqual(row.move_count, 1)
+        self.assertEqual(row.other_move_count, 1)
+
+    def test_warehouse_to_warehouse_return_type_counts_as_returned(self):
+        """stock → stock under the Повратница type (REV-RET) is a return, also
+        without the "Повратница" origin."""
+        job = self._job()
+        material = self._material(job, self._product('ZZ_P0_REVRET'))
+        material.apply_take(7)
+        picking = material.apply_return(2)
+        self.assertEqual(picking.picking_type_id.sequence_code, 'REV-RET')
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET location_id = location_dest_id WHERE picking_id = %s",
+            [picking.id])
+        self.env.cr.execute(
+            "UPDATE stock_picking SET origin = 'ZZ_P0' WHERE id = %s", [picking.id])
+
+        row = self._row(material)
+        self.assertEqual(row.returned_moves, 2.0)
+        self.assertEqual(row.other_move_count, 0)
+
     def test_menu_actions_load(self):
         report = self.env.ref('esfsm_stock.esfsm_material_move_report_action')
         self.assertEqual(report.res_model, 'esfsm.material.move.report')
