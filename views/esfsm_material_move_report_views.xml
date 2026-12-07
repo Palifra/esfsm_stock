@@ -85,14 +85,14 @@
               name="Материјали: книга наспроти движења"
               parent="stock.menu_warehouse_report"
               action="esfsm_material_move_report_action"
-              groups="stock.group_stock_manager,esfsm.group_esfsm_manager"
+              groups="stock.group_stock_manager"
               sequence="151"/>
 
     <menuitem id="menu_esfsm_unlinked_job_moves"
               name="Движења на налози без линија"
               parent="stock.menu_warehouse_report"
               action="esfsm_unlinked_job_moves_action"
-              groups="stock.group_stock_manager,esfsm.group_esfsm_manager"
+              groups="stock.group_stock_manager"
               sequence="152"/>
 
 </odoo>
