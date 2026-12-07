@@ -82,16 +82,21 @@ class TestLinkHistory(Phase0Common):
                          'two candidate lines: the link must not be guessed')
 
     def test_existing_link_is_kept(self):
-        job = self._job()
+        """A move already linked is never relinked, even when its own job has
+        exactly one line of the product (an unambiguous candidate)."""
         product = self._product('ZZ_P0_KEEP')
-        first = self._material(job, product)
-        second = self._material(job, product)
-        move = second.apply_take(3).move_ids
+        own = self._material(self._job(), product)
+        other = self._material(self._job(), product)
+        move = own.apply_take(3).move_ids
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE stock_move SET esfsm_material_line_id = %s WHERE id = %s",
+            [other.id, move.id])
+        move.invalidate_recordset(['esfsm_material_line_id'])
 
         self.env['esfsm.job.material']._link_history_moves()
 
-        self.assertEqual(move.esfsm_material_line_id, second)
-        self.assertFalse(first.taken_qty)
+        self.assertEqual(move.esfsm_material_line_id, other)
 
     def test_second_run_links_nothing(self):
         Material = self.env['esfsm.job.material']
