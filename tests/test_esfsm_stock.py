@@ -844,10 +844,35 @@ class TestConsumeMaterialWizard(TestEsfsmStock):
             self.assertEqual(result['tag'], 'display_notification')
             nxt = result['params']['next']
             self.assertEqual(nxt['res_model'], 'stock.picking')
+            # params['next'] is NOT cleaned by /web/dataset/call_button, so it
+            # must carry `views` itself — without it the web client crashes
+            # with "action.views is undefined" (prod, RN/2026/00293, 11.12.2026).
+            self.assertEqual(nxt['views'], [(False, 'form')])
             picking_id = nxt['res_id']
         picking = self.env['stock.picking'].browse(picking_id)
         self.assertEqual(picking.esfsm_job_id, self.job)
         self.assertIn('Испратница', picking.origin)
+
+    def test_02b_open_pickings_action_has_views(self):
+        """action_open_pickings returns a client-ready action (with `views`)
+        for one and for several pickings, so it also works nested in
+        a notification's params['next']."""
+        service = self.env['esfsm.stock.picking.service']
+        Picking = self.env['stock.picking']
+        ptype = self.env['stock.picking.type'].search(
+            [('code', '=', 'internal')], limit=1)
+        vals = {'picking_type_id': ptype.id,
+                'location_id': ptype.default_location_src_id.id,
+                'location_dest_id': ptype.default_location_dest_id.id}
+        p1, p2 = Picking.create([vals, vals])
+
+        single = service.action_open_pickings(p1)
+        self.assertEqual(single['views'], [(False, 'form')])
+        self.assertEqual(single['res_id'], p1.id)
+
+        multi = service.action_open_pickings(p1 | p2)
+        self.assertEqual(multi['views'], [(False, 'list'), (False, 'form')])
+        self.assertEqual(multi['domain'], [('id', 'in', (p1 | p2).ids)])
 
     def test_03_wizard_full_consumption(self):
         """Test wizard allows full consumption"""

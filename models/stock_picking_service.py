@@ -25,6 +25,11 @@ class StockPickingService(models.AbstractModel):
           • 1 (или 0) → форма како досега.
         Празен recordset дава `res_id=False` — истото однесување како пред
         воведувањето на овој хелпер.
+
+        `views` се праќа експлицитно: акцијата се враќа и вгнездена во
+        `params['next']` на известување, а тоа `/web/dataset/call_button` не
+        го чисти (не ги гради `views` од `view_mode`) — без нив web клиентот
+        паѓа со „action.views is undefined“.
         """
         action = {
             'type': 'ir.actions.act_window',
@@ -35,11 +40,13 @@ class StockPickingService(models.AbstractModel):
             action.update({
                 'name': _('Креирани документи'),
                 'view_mode': 'list,form',
+                'views': [(False, 'list'), (False, 'form')],
                 'domain': [('id', 'in', pickings.ids)],
             })
         else:
             action.update({
                 'view_mode': 'form',
+                'views': [(False, 'form')],
                 'res_id': pickings.id,
             })
         return action
